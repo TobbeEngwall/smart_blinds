@@ -1,16 +1,19 @@
-#include <Arduino.h>
+/*
+ * smart_blinds
+ * Copyright (C) 2026 Tobias Engwall
+ * Licensed under the GNU GPL v3 or later.
+ */
 
+#include <smart_blinds.h>
 
+Smart_Blinds smart_blinds;
 
-void setup() {
-  Serial.begin(115200);
-  delay(3000);
-  Serial.println("Serial OK");
+void setup()
+{
+  smart_blinds.Setup();
 }
 
-
-
-void loop() {
-  delay(1000);
-  Serial.println("Loop");
+void loop()
+{
+  smart_blinds.Update();
 }
