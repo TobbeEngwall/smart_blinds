@@ -8,6 +8,8 @@
 
 Smart_Blinds smart_blinds;
 
+
+
 void setup()
 {
   smart_blinds.Setup();
