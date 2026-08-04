@@ -29,6 +29,8 @@ void Smart_Blinds::Setup()
   analogReadResolution(12);
   pinMode(PIN_HALL[0], INPUT);
   pinMode(PIN_HALL[1], INPUT);
+  hall_idle[0] = analogRead(PIN_HALL[0]);
+  hall_idle[1] = analogRead(PIN_HALL[1]);
   
   // Other
   Serial.begin(115200);
@@ -39,7 +41,7 @@ void Smart_Blinds::Setup()
   sms_sts.WriteSpe(ID, MAX_RPM*0.2);
   while (true) {
     for (int i=0; i<2; i++) {
-    int signal = analogRead(PIN_HALL[i])-HALL_IDLE;
+    int signal = analogRead(PIN_HALL[i])-hall_idle[i];
     
       if (signal > SENSOR_TRIGGER || signal < -SENSOR_TRIGGER) {
         Direction = STOP;
@@ -76,7 +78,9 @@ void Smart_Blinds::Update()
 
   update_motor();
 
-  delay(10);
+  Serial.println(pos_summed);
+
+  delay(100);
 }
 
 
@@ -157,7 +161,7 @@ void Smart_Blinds::handle_sensors()
 {
   // If either sensor detects the magnet, STOP
   for (int i=0; i<2; i++) {
-    int signal = analogRead(PIN_HALL[i])-HALL_IDLE;
+    int signal = analogRead(PIN_HALL[i])-hall_idle[i];
     
     if (signal > SENSOR_TRIGGER || signal < -SENSOR_TRIGGER) {
       sensors_triggered = true;
@@ -214,7 +218,7 @@ void Smart_Blinds::update_motor()
     // At sensors (TOP)
     if (sensors_triggered) {
       sms_sts.WriteSpe(ID, 0);
-      Direction == STOP;
+      Direction = STOP;
     }
     // Slowing down close to TOP
     else if (pos_summed >= -SLOW_DOWN_MARGIN) {
@@ -230,6 +234,7 @@ void Smart_Blinds::update_motor()
     // At BOTTOM limit
     if (pos_summed <= POS_BOTTOM) {
       sms_sts.WriteSpe(ID, 0);
+      Direction = STOP;
     }
     // Slowing down close to BOTTOM
     else if (pos_summed <= POS_BOTTOM + SLOW_DOWN_MARGIN) {

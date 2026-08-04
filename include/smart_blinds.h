@@ -19,7 +19,8 @@ const uint PIN_BUTTON[2] = {2, 21};  // 2 = UP, 21 = DOWN
 // Servo
 const uint ID = 1;
 const int MAX_RPM = 4095;  // Max is 4095
-const int POS_BOTTOM = -30000;
+const int CM_TO_POS_SCALING = -530.3;
+const int POS_BOTTOM = CM_TO_POS_SCALING * 132; // cm between TOP and BOTTOM of blinds
 const int SLOW_DOWN_MARGIN = 4000;
 enum DriveDirection { UP, DOWN, TOP, BOTTOM, STOP };
 
@@ -32,9 +33,8 @@ struct ButtonInfo {
 };
 
 // Sensors
-const int HALL_IDLE = 1640; // Noisy around +50/-50
-const int HALL_MAX = 2500; // Magnet directly against sensor
-const int SENSOR_TRIGGER = 0.1*(HALL_MAX-HALL_IDLE); // ~25%
+const int HALL_MAX = 2400; // Magnet directly against sensor
+const int SENSOR_TRIGGER = 0.15*(HALL_MAX-1650); // ~15% = +110/-110
 
 
 
@@ -58,6 +58,7 @@ class Smart_Blinds {
     ButtonInfo Button[2] = {};
 
     // Sensors
+    int hall_idle[2];   // Noisy around +50/-50
     bool sensors_triggered;
 
 
