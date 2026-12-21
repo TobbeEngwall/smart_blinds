@@ -80,7 +80,7 @@ void Smart_Blinds::Update()
 
   Serial.println(pos_summed);
 
-  delay(100);
+  delay(10);
 }
 
 
@@ -96,6 +96,7 @@ void Smart_Blinds::handle_buttons()
       if (Button[i].state == OFF) {
         Button[i].state = PRESS;
         Button[i].pressed_ms = millis();
+        Serial.println("PRESS");
       }
 
       else if (Button[i].state == PRESS) {                        // PRESS -> HOLD
@@ -106,6 +107,7 @@ void Smart_Blinds::handle_buttons()
     else {                                                        // HOLD -> RELEASE
       if (Button[i].state == PRESS || Button[i].state == HOLD) {
         Button[i].state = RELEASE;
+        Serial.println("RELEASE");
       }
 
       else {                                                      // RELEASE -> OFF
@@ -171,6 +173,7 @@ void Smart_Blinds::handle_sensors()
       last_pos = home_pos;
       full_rotations = 0;
       pos_summed = 0;
+      Serial.println("HALL TRIGGER");
       return;
     }
     else {
