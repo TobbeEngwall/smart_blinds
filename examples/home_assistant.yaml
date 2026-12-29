@@ -1,0 +1,7 @@
+# Paste into a manual dashboard card. Replace the entity ID with yours.
+type: tile
+entity: cover.smart_blinds
+name: Smart Blinds
+features:
+  - type: cover-position
+  - type: cover-open-close
