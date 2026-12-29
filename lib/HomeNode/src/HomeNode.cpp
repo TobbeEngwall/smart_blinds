@@ -73,6 +73,9 @@ void HomeNode::begin(
     // The actual server is started after Wi-Fi connects.
     _web.begin();
 
+    // An unconfigured build still works locally and with Zigbee.
+    if (!_wifiSsid.length() || _otaPassword.length() < 12) return;
+
     // Start Wi-Fi before any network services.
     WiFi.mode(
         WIFI_STA
@@ -98,6 +101,7 @@ void HomeNode::begin(
 
 void HomeNode::update()
 {
+    if (!_wifiSsid.length() || _otaPassword.length() < 12) return;
     handleWifi();
 
     // Handle requests to the local web interface.
@@ -320,8 +324,9 @@ void HomeNode::startArduinoOta()
     }
 
     ArduinoOTA.onStart(
-        []()
+        [this]()
         {
+            _web.maintenance(true);
             Serial.println(
                 "OTA update started"
             );
@@ -338,8 +343,9 @@ void HomeNode::startArduinoOta()
     );
 
     ArduinoOTA.onError(
-        [](ota_error_t error)
+        [this](ota_error_t error)
         {
+            _web.maintenance(false);
             Serial.print(
                 "OTA error: "
             );

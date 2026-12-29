@@ -627,6 +627,7 @@ async function refreshStatus()
 
         const data =
             await response.json();
+        window.dispatchEvent(new CustomEvent("homenode-status", {detail: data.values}));
 
         const elements =
             document.querySelectorAll(

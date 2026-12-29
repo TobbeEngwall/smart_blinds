@@ -196,12 +196,22 @@ void WebPortal::onSettingsSaved(
 
 void WebPortal::begin()
 {
+    // Use the OTA login for all device controls.
+    const char* headers[] = {"Origin"};
+    _server.collectHeaders(headers, 1);
+    _server.on("/control", HTTP_POST, [this]() {
+        if (!otaAuthorized()) return _server.requestAuthentication();
+        if (_controlAction) _controlAction(_server);
+        else _server.send(404);
+    });
+
     // Main dashboard.
     _server.on(
         "/",
         HTTP_GET,
         [this]()
         {
+            if (!otaAuthorized()) return _server.requestAuthentication();
             showHomePage();
         }
     );
@@ -212,6 +222,7 @@ void WebPortal::begin()
         HTTP_POST,
         [this]()
         {
+            if (!otaAuthorized()) return _server.requestAuthentication();
             saveSettings();
         }
     );
@@ -222,6 +233,7 @@ void WebPortal::begin()
         HTTP_GET,
         [this]()
         {
+            if (!otaAuthorized()) return _server.requestAuthentication();
             showStatusJson();
         }
     );
@@ -323,6 +335,9 @@ Local device control
 
 
     // =================================================
+    // Optional controls supplied by the device.
+    html += _controls;
+
     // Status card
     // =================================================
 
@@ -379,14 +394,12 @@ Local device control
             valueClass;
 
         html += R"rawliteral("
-    data-status-index="
-)rawliteral";
+    data-status-index=")rawliteral";
 
         html +=
             String(i);
 
-        html += R"rawliteral(
-">
+        html += R"rawliteral(">
 )rawliteral";
 
         html +=
@@ -469,8 +482,7 @@ Local device control
 
 <input
     type="text"
-    name="
-)rawliteral";
+    name=")rawliteral";
 
             html +=
                 htmlEscape(
@@ -478,16 +490,14 @@ Local device control
                 );
 
             html += R"rawliteral("
-    value="
-)rawliteral";
+    value=")rawliteral";
 
             html +=
                 htmlEscape(
                     value
                 );
 
-            html += R"rawliteral(
-">
+            html += R"rawliteral(">
 )rawliteral";
         }
 
@@ -511,8 +521,7 @@ Local device control
 
 <input
     type="number"
-    name="
-)rawliteral";
+    name=")rawliteral";
 
             html +=
                 htmlEscape(
@@ -520,15 +529,13 @@ Local device control
                 );
 
             html += R"rawliteral("
-    value="
-)rawliteral";
+    value=")rawliteral";
 
             html +=
                 String(value);
 
             html += R"rawliteral("
-    min="
-)rawliteral";
+    min=")rawliteral";
 
             html +=
                 String(
@@ -536,16 +543,14 @@ Local device control
                 );
 
             html += R"rawliteral("
-    max="
-)rawliteral";
+    max=")rawliteral";
 
             html +=
                 String(
                     field.maxValue
                 );
 
-            html += R"rawliteral(
-">
+            html += R"rawliteral(">
 )rawliteral";
         }
 
@@ -711,6 +716,11 @@ void WebPortal::showStatusJson()
 
 void WebPortal::saveSettings()
 {
+    // Reject invalid or unsafe changes before writing any field to NVS.
+    if (_beforeSave && !_beforeSave(_server)) {
+        _server.send(409, "text/plain", "Stop the blind and check settings. Home before shortening travel.");
+        return;
+    }
     for (
         const SettingField& field :
         _settingFields
@@ -833,12 +843,16 @@ void WebPortal::saveSettings()
 
 bool WebPortal::otaAuthorized()
 {
+    // Reject cross-site form posts, including firmware uploads.
+    String origin = _server.header("Origin");
+    if (origin.length() && origin != "http://" + _server.hostHeader()) return false;
+
     if (
         _otaPassword.length() ==
         0
     )
     {
-        return true;
+        return false;
     }
 
     return _server.authenticate(
@@ -1045,9 +1059,10 @@ HomeNode
             }
 
             if (
-                Update.hasError()
+                !_uploaded || Update.hasError()
             )
             {
+                maintenance(false);
                 _server.send(
                     500,
                     "text/plain",
@@ -1057,6 +1072,7 @@ HomeNode
                 return;
             }
 
+            _uploaded = false;
             _server.send(
                 200,
                 "text/plain",
@@ -1097,6 +1113,8 @@ HomeNode
                 UPLOAD_FILE_START
             )
             {
+                _uploaded = false;
+                maintenance(true);
                 Serial.print(
                     "Firmware upload started: "
                 );
@@ -1146,6 +1164,14 @@ HomeNode
 
 
             // -----------------------------------------
+            // Release the motor lock on an interrupted upload.
+            else if (upload.status == UPLOAD_FILE_ABORTED)
+            {
+                Update.abort();
+                _uploaded = false;
+                maintenance(false);
+            }
+
             // Upload finished
             // -----------------------------------------
 
@@ -1160,6 +1186,7 @@ HomeNode
                     )
                 )
                 {
+                    _uploaded = true;
                     Serial.print(
                         "Firmware upload complete: "
                     );

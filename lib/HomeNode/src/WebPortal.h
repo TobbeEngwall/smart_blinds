@@ -24,6 +24,15 @@ public:
 
     void begin();
 
+    // Optional project controls and maintenance hooks.
+    void addControls(const char* html, std::function<void(WebServer&)> action) {
+        _controls = html;
+        _controlAction = action;
+    }
+    void beforeSave(std::function<bool(WebServer&)> check) { _beforeSave = check; }
+    void onMaintenance(std::function<void(bool)> fn) { _maintenance = fn; }
+    void maintenance(bool active) { if (_maintenance) _maintenance(active); }
+
 
     // =================================================
     // General configuration
@@ -184,4 +193,9 @@ private:
     // =================================================
 
     std::function<void()> _settingsSavedCallback;
+    const char* _controls = "";
+    std::function<void(WebServer&)> _controlAction;
+    std::function<bool(WebServer&)> _beforeSave;
+    std::function<void(bool)> _maintenance;
+    bool _uploaded = false;
 };
