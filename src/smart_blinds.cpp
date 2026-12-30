@@ -111,7 +111,11 @@ bool Smart_Blinds::SetPosition(int percent)
   if (!homed || maintenance || percent < 0 || percent > 100) return false;
 
   // Full open uses the magnet. Intermediate positions use the encoder.
-  int target = pos_bottom * (100 - percent) / 100;
+
+  // Compensate for changing spool diameter
+  float corrected = percent + 0.0018f * percent * (100 - percent);
+  int target = pos_bottom * (100 - corrected) / 100;
+  
   if (percent == 100) start_move(TOP, 0);
   else if (percent == 0) start_move(BOTTOM, pos_bottom);
   else if (abs(target - pos_summed) <= 15) stop_servo();

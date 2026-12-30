@@ -4,6 +4,46 @@
 #include <ESPmDNS.h>
 #include <ArduinoOTA.h>
 
+// Keep the boot scan visible even if Serial Monitor was opened late.
+// Never print network names or passwords.
+static String bootScan;
+
+static void scanAtStartup(const String& target)
+{
+    int count = WiFi.scanNetworks(false, true);
+    bootScan = "[WiFi] Boot scan=" + String(count);
+
+    if (count < 0)
+    {
+        bootScan += " (scan failed)";
+    }
+    else
+    {
+        int best = -1;
+        for (int i = 0; i < count; i++)
+        {
+            if (WiFi.SSID(i) == target &&
+                (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best)))
+            {
+                best = i;
+            }
+        }
+
+        if (best >= 0)
+        {
+            bootScan += " target=found channel=" + String(WiFi.channel(best));
+            bootScan += " RSSI=" + String(WiFi.RSSI(best)) + " dBm";
+        }
+        else
+        {
+            bootScan += " target=not seen";
+        }
+    }
+
+    WiFi.scanDelete();
+    Serial.println(bootScan);
+}
+
 HomeNode::HomeNode(
     const char* hostname,
     const char* displayName
@@ -73,30 +113,39 @@ void HomeNode::begin(
     // The actual server is started after Wi-Fi connects.
     _web.begin();
 
-    // An unconfigured build still works locally and with Zigbee.
-    if (!_wifiSsid.length() || _otaPassword.length() < 12) return;
+    if (!_wifiSsid.length() || _otaPassword.length() < 12)
+    {
+        Serial.println("[WiFi] Disabled. Check SSID and OTA password length.");
+        return;
+    }
 
-    // Start Wi-Fi before any network services.
-    WiFi.mode(
-        WIFI_STA
-    );
+    // Register the logger before starting the radio.
+    WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info)
+    {
+        if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED)
+        {
+            Serial.println("[WiFi] Associated, waiting for IP");
+        }
+        else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+        {
+            int reason = info.wifi_sta_disconnected.reason;
+            Serial.printf("[WiFi] Disconnected reason=%d (%s)\n", reason,
+                          WiFi.STA.disconnectReasonName((wifi_err_reason_t)reason));
+        }
+    });
 
-    WiFi.setHostname(
-        _hostname.c_str()
-    );
+    // Set the DHCP hostname before starting Wi-Fi.
+    WiFi.setHostname(_hostname.c_str());
+    if (!WiFi.mode(WIFI_STA))
+    {
+        Serial.println("[WiFi] STA mode failed");
+    }
 
-    Serial.print(
-        "Connecting to Wi-Fi: "
-    );
-
-    Serial.println(
-        _wifiSsid
-    );
-
-    WiFi.begin(
-        _wifiSsid.c_str(),
-        _wifiPassword.c_str()
-    );
+    // Do one scan before homing. Let HomeNode schedule subsequent retries.
+    WiFi.setAutoReconnect(false);
+    scanAtStartup(_wifiSsid);
+    _lastReconnectAttempt = millis();
+    WiFi.begin(_wifiSsid.c_str(), _wifiPassword.c_str());
 }
 
 void HomeNode::update()
@@ -201,16 +250,21 @@ void HomeNode::handleWifi()
             _lastReconnectAttempt =
                 now;
 
-            Serial.println(
-                "Attempting Wi-Fi reconnect..."
-            );
+            Serial.println(bootScan);
+            Serial.printf("[WiFi] Status=%d\n", (int)WiFi.status());
 
-            WiFi.disconnect();
-
-            WiFi.begin(
-                _wifiSsid.c_str(),
-                _wifiPassword.c_str()
-            );
+            // Leave an associated station alone while it waits for DHCP.
+            // Avoid forcing a disconnect during an ongoing connection.
+            if (WiFi.STA.connected())
+            {
+                Serial.println("[WiFi] Still waiting for IP");
+            }
+            else
+            {
+                bool started = WiFi.reconnect();
+                Serial.println(started ? "[WiFi] Retry started"
+                                       : "[WiFi] Retry not started or already busy");
+            }
         }
     }
 }

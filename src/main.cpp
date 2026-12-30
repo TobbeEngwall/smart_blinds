@@ -7,13 +7,22 @@
 #include <smart_blinds.h>
 #include <wifi_functions.h>
 #include <zigbee_functions.h>
+#include <WiFi.h>
+#include <esp_coexist.h>
 
 Smart_Blinds smart_blinds;
 
 // Keep network waits and slow HTTP clients out of the motor loop.
 void network_task(void*)
 {
+  while (WiFi.status() != WL_CONNECTED) {
+    wifi_update();
+    delay(100);
+  }
+
+  Serial.println("WiFi connected - starting Zigbee");
   zigbee_setup();
+
   uint32_t last_report = 0;
   while (true) {
     wifi_update();
@@ -30,6 +39,8 @@ void network_task(void*)
 void setup()
 {
   Serial.begin(115200);
+  delay(10000);
+  esp_coex_wifi_i154_enable();
   wifi_setup(smart_blinds); // Load the saved window settings before homing
   smart_blinds.Setup();
 
